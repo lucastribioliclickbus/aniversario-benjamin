@@ -4,19 +4,17 @@ Página de confirmação de presença (RSVP) publicada no GitHub Pages. Site est
 
 ## Como funciona
 
-1. O convidado digita o nome. A página confere contra a lista de convidados; nome fora da lista não avança.
-2. Quem está na lista diz se vai, quantos adultos e crianças, e deixa um recado.
+1. O convidado digita o próprio nome, só o dele. A página confere contra a lista de convidados: nome fora da lista não avança, e um nome parecido com um da lista recebe a sugestão "Você quis dizer …?". Texto com mais de uma pessoa ("e", vírgula, `&`, `+`, `/`) é recusado.
+2. Quem está na lista diz se vai e quantos adultos e crianças. Para cada pessoa além dele aparece uma lista de escolha ("Adulto 2", "Criança 1"…) com os convidados; os adultos também podem ser "Esposa", "Marido", "Namorada" ou "Namorado". Ninguém pode ser escolhido duas vezes, e o envio só sai com todas as escolhas feitas.
 3. Ao enviar, a resposta é gravada no Google Forms, que é o único lugar onde as confirmações ficam.
 
-Os nomes dos convidados não ficam legíveis no código: o repositório guarda só os hashes, em `assets/guest-list.js`. Como o hash é conferido no navegador, porém, quem tiver um dicionário de nomes comuns consegue descobrir parte da lista por tentativa. A conferência aceita sobrenome a mais, ignora acento, maiúsculas, "Dona/Seu/Tia/Tio/Vó" e variações comuns de grafia (letra dobrada, `y`/`i`, `ph`/`f`, `th`/`t`, `h` final).
+A conferência do nome aceita sobrenome a mais, ignora acento, maiúsculas, "Dona/Seu/Tia/Tio/Vó" e variações comuns de grafia (letra dobrada, `y`/`i`, `ph`/`f`, `th`/`t`, `h` final). Como a lista tem quase só primeiros nomes, qualquer sobrenome depois de um nome da lista é aceito.
 
-A checagem roda no navegador. Ela filtra quem não foi convidado, mas não é controle de acesso.
+A lista de convidados fica legível no código da página, porque as listas de escolha e a sugestão de nome precisam dela. A checagem roda no navegador: filtra quem não foi convidado, mas não é controle de acesso.
 
 ## Atualizar a lista de convidados
 
-1. Edite `convidados.txt` na raiz (um nome por linha; linhas com `#` são ignoradas). O arquivo fica fora do git.
-2. Gere os hashes: `npm run guests`
-3. Faça commit de `assets/guest-list.js` e publique.
+Edite `assets/guest-list.js`: `GUESTS` são os convidados (quem pode confirmar e ser escolhido) e `COMPANION_ROLES` são as opções genéricas de acompanhante adulto. A página ordena os nomes sozinha. Faça commit e publique.
 
 ## Configuração
 
@@ -24,7 +22,7 @@ A checagem roda no navegador. Ela filtra quem não foi convidado, mas não é co
 
 O Google Form precisa seguir este formato:
 
-- Perguntas Nome, Vai?, Adultos, Crianças e Recado, em qualquer ordem (o `entry.*` é que liga cada uma).
+- Perguntas Nome, Vai?, Adultos, Crianças, Quem vai junto? e Recado, em qualquer ordem (o `entry.*` é que liga cada uma).
 - "Vai?" como "Resposta curta", ou múltipla escolha com as opções exatamente "Sim" e "Não".
 - Nenhuma pergunta obrigatória além dessas.
 - "Coletar e-mails" desligado e o formulário publicado.
