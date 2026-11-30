@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   MAX_ADULTS,
   MAX_MESSAGE_LENGTH,
+  MAX_NAME_LENGTH,
   companionSlots,
   createGuestBook,
   describeCompanions,
@@ -221,12 +222,68 @@ describe("validateRsvp", () => {
     assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook).rsvp.companions, companions);
   });
 
-  it("rejects a companion role in a child slot", () => {
-    const companions = { adults: ["Otávio"], children: ["Esposa"] };
+  it("accepts any typed name for a child and capitalizes it", () => {
+    const companions = { adults: ["Otávio"], children: ["  joão  da silva "] };
+    assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook).rsvp.companions, {
+      adults: ["Otávio"],
+      children: ["João da Silva"],
+    });
+  });
+
+  it("requires letters in a typed child name", () => {
+    for (const typed of ["   ", "!!!", "Dona"]) {
+      const companions = { adults: ["Otávio"], children: [typed] };
+      assert.deepEqual(
+        validateRsvp({ ...validInput, companions }, guestBook),
+        { ok: false, error: "missing-companion", slot: { kind: "child", number: 1 } },
+        typed,
+      );
+    }
+  });
+
+  it("rejects a typed child name above the limit", () => {
+    const companions = { adults: ["Otávio"], children: ["a".repeat(MAX_NAME_LENGTH + 1)] };
     assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook), {
       ok: false,
-      error: "unknown-companion",
+      error: "companion-too-long",
       slot: { kind: "child", number: 1 },
+    });
+  });
+
+  it("rejects more than one child in the same slot", () => {
+    for (const typed of ["Nina e Davi", "Nina, Davi", "Nina/Davi"]) {
+      const companions = { adults: ["Otávio"], children: [typed] };
+      assert.deepEqual(
+        validateRsvp({ ...validInput, companions }, guestBook),
+        { ok: false, error: "one-child-per-slot", slot: { kind: "child", number: 1 } },
+        typed,
+      );
+    }
+  });
+
+  it("rejects the same typed child twice regardless of case and accents", () => {
+    const companions = { adults: ["Otávio"], children: ["Davi Lucca", "DAVÍ lucca"] };
+    assert.deepEqual(validateRsvp({ ...validInput, children: "2", companions }, guestBook), {
+      ok: false,
+      error: "duplicate-companion",
+      slot: { kind: "child", number: 2 },
+      name: "Daví Lucca",
+    });
+  });
+
+  it("rejects a typed child with the name of the person confirming", () => {
+    const companions = { adults: ["Marido"], children: ["carlos souza"] };
+    assert.equal(
+      validateRsvp({ ...validInput, name: "Carlos Souza", companions }, guestBook).error,
+      "duplicate-companion",
+    );
+  });
+
+  it("accepts a child of a person who is not on the list", () => {
+    const companions = { adults: ["Marido"], children: ["Davi"] };
+    assert.deepEqual(validateRsvp({ ...validInput, name: "Carlos Souza", companions }, guestBook).rsvp.companions, {
+      adults: ["Marido"],
+      children: ["Davi"],
     });
   });
 
