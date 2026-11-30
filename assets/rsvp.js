@@ -112,31 +112,38 @@ export const companionSlots = (adults, children) =>
 const pickedFor = (picked, slot) =>
   (slot.kind === "adult" ? picked.adults[slot.number - 2] : picked.children[slot.number - 1]) ?? "";
 
-const validateCompanions = (picked, slots, guest, guestBook) => {
-  const guests = new Set(guestBook.names);
-  const roles = new Set(guestBook.roles);
-  const isListedFor = (slot, name) => guests.has(name) || (slot.kind === "adult" && roles.has(name));
-  const chosen = new Set([guest]);
-  for (const slot of slots) {
-    const name = pickedFor(picked, slot);
-    if (!name) {
-      return failure("missing-companion", { slot });
+const companionName = (slot, picked) =>
+  slot.kind === "child" ? toDisplayName(pickedFor(picked, slot)) : pickedFor(picked, slot);
+
+const companionProblem = (slot, name, listedAdults) => {
+  if (!nameKey(name)) {
+    return "missing-companion";
+  }
+  if (slot.kind === "adult") {
+    return listedAdults.has(name) ? null : "unknown-companion";
+  }
+  if (name.length > MAX_NAME_LENGTH) {
+    return "companion-too-long";
+  }
+  return MULTIPLE_PEOPLE.test(name) ? "one-child-per-slot" : null;
+};
+
+const validateCompanions = (picked, slots, confirming, guestBook) => {
+  const listedAdults = new Set([...guestBook.names, ...guestBook.roles]);
+  const named = slots.map((slot) => Object.freeze({ slot, name: companionName(slot, picked) }));
+  const chosen = new Set([confirming.name, confirming.guest].filter(Boolean).map(nameKey));
+  for (const { slot, name } of named) {
+    const problem = companionProblem(slot, name, listedAdults);
+    if (problem) {
+      return failure(problem, { slot });
     }
-    if (!isListedFor(slot, name)) {
-      return failure("unknown-companion", { slot });
-    }
-    if (chosen.has(name)) {
+    if (chosen.has(nameKey(name))) {
       return failure("duplicate-companion", { slot, name });
     }
-    chosen.add(name);
+    chosen.add(nameKey(name));
   }
-  return Object.freeze({
-    ok: true,
-    companions: Object.freeze({
-      adults: Object.freeze(slots.filter((slot) => slot.kind === "adult").map((slot) => pickedFor(picked, slot))),
-      children: Object.freeze(slots.filter((slot) => slot.kind === "child").map((slot) => pickedFor(picked, slot))),
-    }),
-  });
+  const namesOf = (kind) => Object.freeze(named.filter(({ slot }) => slot.kind === kind).map(({ name }) => name));
+  return Object.freeze({ ok: true, companions: Object.freeze({ adults: namesOf("adult"), children: namesOf("child") }) });
 };
 
 const NO_COMPANIONS = Object.freeze({ adults: Object.freeze([]), children: Object.freeze([]) });
@@ -159,7 +166,7 @@ export const validateRsvp = (input, guestBook) => {
     return failure("invalid-children");
   }
   const companionsResult = attending
-    ? validateCompanions(input.companions, companionSlots(adults, children), nameResult.guest, guestBook)
+    ? validateCompanions(input.companions, companionSlots(adults, children), nameResult, guestBook)
     : Object.freeze({ ok: true, companions: NO_COMPANIONS });
   if (!companionsResult.ok) {
     return companionsResult;
