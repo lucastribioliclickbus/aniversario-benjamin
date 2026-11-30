@@ -367,6 +367,7 @@ legend {
 
 input[type="text"],
 input[type="number"],
+select,
 textarea {
   width: 100%;
   padding: 12px 14px;
@@ -379,10 +380,12 @@ textarea {
 }
 
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible,
 .choice:focus-within,
 .button:focus-visible,
-.button-ghost:focus-visible {
+.button-ghost:focus-visible,
+.button-secondary:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 1px;
   border-color: var(--choice-border);
@@ -491,6 +494,58 @@ form[data-step="details"] .step-name-actions {
 .button:disabled {
   opacity: 0.65;
   cursor: progress;
+}
+
+.companion-slots[hidden] {
+  display: none;
+}
+
+.slot-list {
+  display: grid;
+  gap: 12px;
+}
+
+.slot-list .field {
+  margin: 0;
+}
+
+.slot-list label {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.suggestion {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--choice-border);
+  border-radius: 12px;
+  background: var(--choice-bg);
+  text-align: center;
+}
+
+.suggestion[hidden] {
+  display: none;
+}
+
+.suggestion p {
+  margin: 0 0 10px;
+}
+
+.button-secondary {
+  padding: 8px 18px;
+  border: 1.5px solid var(--primary);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.button-secondary:hover {
+  background: var(--primary);
+  color: #ffffff;
 }
 
 .error {

@@ -1,26 +1,11 @@
-const HASH_SALT = "benjamin-1-ano";
 const NAME_PARTICLES = new Set(["de", "da", "do", "das", "dos", "e"]);
 const HONORIFICS = new Set(["dona", "seu", "sr", "sra", "tia", "tio", "vo", "vovo"]);
+const MULTIPLE_PEOPLE = /[,&+/]|\s+e\s+/i;
 
 export const MAX_ADULTS = 10;
 export const MAX_CHILDREN = 10;
 export const MAX_NAME_LENGTH = 80;
 export const MAX_MESSAGE_LENGTH = 300;
-
-const cyrb53 = (text) => {
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    h1 = Math.imul(h1 ^ code, 2654435761);
-    h2 = Math.imul(h2 ^ code, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
-  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
-  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
-};
 
 const soundAlike = (token) =>
   token
@@ -43,20 +28,61 @@ const nameTokens = (rawName) =>
 const keysFromTokens = ([first, ...rest]) =>
   first ? [[first, ...rest].join(" "), ...rest.map((token) => `${first} ${token}`)] : [];
 
-const guestKeys = (guestName) => keysFromTokens(nameTokens(guestName));
+const uniqueSorted = (names) =>
+  Object.freeze(
+    [...new Set(names.map((name) => name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+  );
 
-const typedKeys = (typedName) => {
-  const tokens = nameTokens(typedName);
-  return tokens.length ? [...keysFromTokens(tokens), tokens[0]] : [];
+export const createGuestBook = (guestNames, companionRoles = []) => {
+  const names = uniqueSorted(guestNames);
+  const roles = uniqueSorted(companionRoles);
+  const byKey = new Map(names.flatMap((name) => keysFromTokens(nameTokens(name)).map((key) => [key, name])));
+  return Object.freeze({ names, roles, byKey });
 };
 
-const hashKey = (key) => cyrb53(`${HASH_SALT}|${key}`).toString(16);
+export const findGuest = (rawName, guestBook) => {
+  const tokens = nameTokens(rawName);
+  if (!tokens.length) {
+    return null;
+  }
+  const key = [...keysFromTokens(tokens), tokens[0]].find((candidate) => guestBook.byKey.has(candidate));
+  return key ? guestBook.byKey.get(key) : null;
+};
 
-export const guestHashes = (guestNames) =>
-  [...new Set(guestNames.flatMap(guestKeys).map(hashKey))].sort();
+const editDistance = (source, target) => {
+  const previous = Array.from({ length: target.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= source.length; row += 1) {
+    let diagonal = previous[0];
+    previous[0] = row;
+    for (let column = 1; column <= target.length; column += 1) {
+      const above = previous[column];
+      const cost = source[row - 1] === target[column - 1] ? 0 : 1;
+      previous[column] = Math.min(above + 1, previous[column - 1] + 1, diagonal + cost);
+      diagonal = above;
+    }
+  }
+  return previous[target.length];
+};
 
-export const isInvited = (rawName, invitedHashes) =>
-  typedKeys(rawName).some((key) => invitedHashes.has(hashKey(key)));
+const allowedDistance = (guestKey) => (guestKey.length <= 4 ? 1 : 2);
+
+export const suggestGuest = (rawName, guestBook) => {
+  const tokens = nameTokens(rawName);
+  if (!tokens.length) {
+    return null;
+  }
+  const typedVariants = [tokens.join(" "), tokens[0]];
+  const candidates = guestBook.names
+    .map((name) => {
+      const guestKey = nameTokens(name).join(" ");
+      const distance = Math.min(...typedVariants.map((typed) => editDistance(typed, guestKey)));
+      return { name, distance, allowed: allowedDistance(guestKey) };
+    })
+    .filter(({ distance, allowed }) => distance > 0 && distance <= allowed);
+  const shortest = Math.min(...candidates.map(({ distance }) => distance));
+  const closest = candidates.filter(({ distance }) => distance === shortest);
+  return closest.length === 1 ? closest[0].name : null;
+};
 
 const capitalize = (word) =>
   NAME_PARTICLES.has(word.toLocaleLowerCase("pt-BR"))
@@ -67,10 +93,17 @@ const toDisplayName = (rawName) => rawName.trim().split(/\s+/).map(capitalize).j
 
 const isHonorific = (word) => HONORIFICS.has(stripAccents(word).toLowerCase());
 
+const hasHonorificAfterFirstWord = (name) =>
+  name
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean)
+    .slice(1)
+    .some(isHonorific);
+
 export const greetingName = (displayName) =>
   displayName.split(" ").find((word) => !isHonorific(word)) ?? displayName;
 
-const failure = (error) => Object.freeze({ ok: false, error });
+const failure = (error, details = {}) => Object.freeze({ ok: false, error, ...details });
 
 const parseCount = (raw, min, max) => {
   const trimmed = raw.trim();
@@ -78,7 +111,7 @@ const parseCount = (raw, min, max) => {
   return Number.isInteger(value) && value >= min && value <= max ? value : null;
 };
 
-export const validateName = (rawName, invitedHashes) => {
+export const validateName = (rawName, guestBook) => {
   const name = toDisplayName(rawName);
   if (!name) {
     return failure("missing-name");
@@ -86,14 +119,56 @@ export const validateName = (rawName, invitedHashes) => {
   if (name.length > MAX_NAME_LENGTH) {
     return failure("name-too-long");
   }
-  if (!isInvited(name, invitedHashes)) {
-    return failure("not-invited");
+  if (MULTIPLE_PEOPLE.test(name) || hasHonorificAfterFirstWord(name)) {
+    return failure("one-person-only");
   }
-  return Object.freeze({ ok: true, name });
+  const guest = findGuest(name, guestBook);
+  if (!guest) {
+    return failure("not-invited", { suggestion: suggestGuest(name, guestBook) });
+  }
+  return Object.freeze({ ok: true, name, guest });
 };
 
-export const validateRsvp = (input, invitedHashes) => {
-  const nameResult = validateName(input.name, invitedHashes);
+export const companionSlots = (adults, children) =>
+  Object.freeze([
+    ...Array.from({ length: Math.max(adults - 1, 0) }, (_, index) => Object.freeze({ kind: "adult", number: index + 2 })),
+    ...Array.from({ length: Math.max(children, 0) }, (_, index) => Object.freeze({ kind: "child", number: index + 1 })),
+  ]);
+
+const pickedFor = (picked, slot) =>
+  (slot.kind === "adult" ? picked.adults[slot.number - 2] : picked.children[slot.number - 1]) ?? "";
+
+const validateCompanions = (picked, slots, guest, guestBook) => {
+  const guests = new Set(guestBook.names);
+  const roles = new Set(guestBook.roles);
+  const isListedFor = (slot, name) => guests.has(name) || (slot.kind === "adult" && roles.has(name));
+  const chosen = new Set([guest]);
+  for (const slot of slots) {
+    const name = pickedFor(picked, slot);
+    if (!name) {
+      return failure("missing-companion", { slot });
+    }
+    if (!isListedFor(slot, name)) {
+      return failure("unknown-companion", { slot });
+    }
+    if (chosen.has(name)) {
+      return failure("duplicate-companion", { slot, name });
+    }
+    chosen.add(name);
+  }
+  return Object.freeze({
+    ok: true,
+    companions: Object.freeze({
+      adults: Object.freeze(slots.filter((slot) => slot.kind === "adult").map((slot) => pickedFor(picked, slot))),
+      children: Object.freeze(slots.filter((slot) => slot.kind === "child").map((slot) => pickedFor(picked, slot))),
+    }),
+  });
+};
+
+const NO_COMPANIONS = Object.freeze({ adults: Object.freeze([]), children: Object.freeze([]) });
+
+export const validateRsvp = (input, guestBook) => {
+  const nameResult = validateName(input.name, guestBook);
   if (!nameResult.ok) {
     return nameResult;
   }
@@ -109,15 +184,34 @@ export const validateRsvp = (input, invitedHashes) => {
   if (children === null) {
     return failure("invalid-children");
   }
+  const companionsResult = attending
+    ? validateCompanions(input.companions, companionSlots(adults, children), nameResult.guest, guestBook)
+    : Object.freeze({ ok: true, companions: NO_COMPANIONS });
+  if (!companionsResult.ok) {
+    return companionsResult;
+  }
   const message = input.message.trim();
   if (message.length > MAX_MESSAGE_LENGTH) {
     return failure("message-too-long");
   }
   return Object.freeze({
     ok: true,
-    rsvp: Object.freeze({ name: nameResult.name, attending, adults, children, message }),
+    rsvp: Object.freeze({
+      name: nameResult.name,
+      guest: nameResult.guest,
+      attending,
+      adults,
+      children,
+      companions: companionsResult.companions,
+      message,
+    }),
   });
 };
+
+export const describeCompanions = ({ adults, children }) =>
+  [adults.length ? `Adultos: ${adults.join(", ")}` : "", children.length ? `Crianças: ${children.join(", ")}` : ""]
+    .filter(Boolean)
+    .join("; ");
 
 export const googleFormPayload = (rsvp, entries) =>
   new URLSearchParams({
@@ -125,5 +219,6 @@ export const googleFormPayload = (rsvp, entries) =>
     [entries.attending]: rsvp.attending ? "Sim" : "Não",
     [entries.adults]: String(rsvp.adults),
     [entries.children]: String(rsvp.children),
+    [entries.companions]: describeCompanions(rsvp.companions),
     [entries.message]: rsvp.message,
   });

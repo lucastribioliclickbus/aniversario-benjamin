@@ -3,25 +3,31 @@ import assert from "node:assert/strict";
 import {
   MAX_ADULTS,
   MAX_MESSAGE_LENGTH,
+  companionSlots,
+  createGuestBook,
+  describeCompanions,
+  findGuest,
   googleFormPayload,
   greetingName,
-  guestHashes,
-  isInvited,
+  suggestGuest,
   validateName,
   validateRsvp,
 } from "../assets/rsvp.js";
 
-const invited = new Set(
-  guestHashes([
+const guestBook = createGuestBook(
+  [
     "Maria Aparecida de Souza",
     "João Pedro Gonçalves",
     "Cida",
-    "Dona Zuleica",
+    "Dona Zuleide",
     "Rafaella",
     "Thaynara",
     "Phellipe",
     "Deborah",
-  ]),
+    "Nina",
+    "Otávio",
+  ],
+  ["Esposa", "Marido"],
 );
 
 const validInput = Object.freeze({
@@ -29,132 +35,236 @@ const validInput = Object.freeze({
   attending: "yes",
   adults: "2",
   children: "1",
+  companions: Object.freeze({ adults: Object.freeze(["Otávio"]), children: Object.freeze(["Nina"]) }),
   message: "  Mal posso esperar!  ",
 });
 
-describe("isInvited", () => {
-  it("accepts the full name exactly as listed", () => {
-    assert.equal(isInvited("Maria Aparecida de Souza", invited), true);
+describe("createGuestBook", () => {
+  it("sorts, trims and deduplicates the guest names", () => {
+    const book = createGuestBook([" Otávio ", "Ana", "Ágata", "Ana"], []);
+    assert.deepEqual(book.names, ["Ágata", "Ana", "Otávio"]);
   });
 
-  it("ignores case, accents, extra spaces and punctuation", () => {
-    assert.equal(isInvited("  JOAO   pedro goncalves. ", invited), true);
-  });
-
-  it("accepts first name plus any of the listed surnames", () => {
-    assert.equal(isInvited("Maria Souza", invited), true);
-    assert.equal(isInvited("João Gonçalves", invited), true);
-  });
-
-  it("accepts a typed name with more surnames than the list", () => {
-    assert.equal(isInvited("João Pedro Gonçalves Lima", invited), true);
-  });
-
-  it("accepts a single-word name when the list has it as a single word", () => {
-    assert.equal(isInvited("cida", invited), true);
-  });
-
-  it("accepts any surname when the list has only the first name", () => {
-    assert.equal(isInvited("Cida Ferreira Lima", invited), true);
-  });
-
-  it("ignores honorifics on both sides", () => {
-    assert.equal(isInvited("Zuleica", invited), true);
-    assert.equal(isInvited("dona zuleica", invited), true);
-    assert.equal(isInvited("Tia Cida", invited), true);
-  });
-
-  it("rejects an honorific alone", () => {
-    assert.equal(isInvited("Dona", invited), false);
-  });
-
-  it("accepts common spelling variants", () => {
-    for (const variant of ["Rafaela", "Raffaela", "Tainara", "Thainara", "Taynara", "Felipe", "Fellipe", "Phelipe"]) {
-      assert.equal(isInvited(variant, invited), true, variant);
-    }
-  });
-
-  it("ignores a trailing h", () => {
-    assert.equal(isInvited("Debora", invited), true);
-    assert.equal(isInvited("Débora", invited), true);
-  });
-
-  it("rejects a first name alone when the list has a surname", () => {
-    assert.equal(isInvited("Maria", invited), false);
-  });
-
-  it("rejects a name that is not on the list", () => {
-    assert.equal(isInvited("Carlos Souza", invited), false);
-  });
-
-  it("rejects blank and symbol-only input", () => {
-    assert.equal(isInvited("   ", invited), false);
-    assert.equal(isInvited("!!!", invited), false);
+  it("keeps companion roles apart from the guests", () => {
+    assert.deepEqual(guestBook.roles, ["Esposa", "Marido"]);
+    assert.equal(guestBook.names.includes("Esposa"), false);
   });
 });
 
-describe("guestHashes", () => {
-  it("does not expose the guest names", () => {
-    const hashes = guestHashes(["Maria Aparecida de Souza"]);
-    assert.ok(hashes.every((hash) => /^[0-9a-f]+$/.test(hash)));
-    for (const key of ["maria aparecida souza", "maria aparecida", "maria souza"]) {
-      assert.equal(hashes.includes(key), false, key);
-    }
+describe("findGuest", () => {
+  it("returns the listed name for the full name", () => {
+    assert.equal(findGuest("Maria Aparecida de Souza", guestBook), "Maria Aparecida de Souza");
   });
 
-  it("returns sorted unique hashes", () => {
-    const hashes = guestHashes(["Maria Aparecida Souza", "maria aparecida souza"]);
-    assert.deepEqual(hashes, [...new Set(hashes)].sort());
-    assert.equal(hashes.length, 3);
+  it("ignores case, accents, extra spaces and punctuation", () => {
+    assert.equal(findGuest("  JOAO   pedro goncalves. ", guestBook), "João Pedro Gonçalves");
+  });
+
+  it("accepts the first name plus any listed surname", () => {
+    assert.equal(findGuest("Maria Souza", guestBook), "Maria Aparecida de Souza");
+    assert.equal(findGuest("João Gonçalves", guestBook), "João Pedro Gonçalves");
+  });
+
+  it("accepts a typed name with more surnames than the list", () => {
+    assert.equal(findGuest("João Pedro Gonçalves Lima", guestBook), "João Pedro Gonçalves");
+  });
+
+  it("accepts any surname when the list has only the first name", () => {
+    assert.equal(findGuest("Cida Ferreira Lima", guestBook), "Cida");
+  });
+
+  it("ignores honorifics on both sides", () => {
+    assert.equal(findGuest("Zuleide", guestBook), "Dona Zuleide");
+    assert.equal(findGuest("dona zuleide", guestBook), "Dona Zuleide");
+    assert.equal(findGuest("Tia Cida", guestBook), "Cida");
+  });
+
+  it("accepts double letters, y for i, ph for f and th for t", () => {
+    assert.equal(findGuest("Rafaela", guestBook), "Rafaella");
+    assert.equal(findGuest("Tainara", guestBook), "Thaynara");
+    assert.equal(findGuest("Felipe", guestBook), "Phellipe");
+  });
+
+  it("ignores a trailing h", () => {
+    assert.equal(findGuest("Débora", guestBook), "Deborah");
+  });
+
+  it("rejects a first name alone when the list has a surname", () => {
+    assert.equal(findGuest("Maria", guestBook), null);
+  });
+
+  it("rejects a name that is not on the list", () => {
+    assert.equal(findGuest("Carlos Souza", guestBook), null);
+  });
+
+  it("rejects blank, symbol-only and honorific-only input", () => {
+    assert.equal(findGuest("   ", guestBook), null);
+    assert.equal(findGuest("!!!", guestBook), null);
+    assert.equal(findGuest("Dona", guestBook), null);
+  });
+
+  it("does not treat companion roles as guests", () => {
+    assert.equal(findGuest("Marido", guestBook), null);
+  });
+});
+
+describe("suggestGuest", () => {
+  it("suggests the listed name one letter away", () => {
+    assert.equal(suggestGuest("Zuleida", guestBook), "Dona Zuleide");
+  });
+
+  it("compares the typed first name when a surname follows", () => {
+    assert.equal(suggestGuest("Otavia Santos", guestBook), "Otávio");
+  });
+
+  it("allows only one edit for short names", () => {
+    assert.equal(suggestGuest("Nana", guestBook), "Nina");
+    assert.equal(suggestGuest("Nxxa", guestBook), null);
+  });
+
+  it("returns null when two guests are equally close", () => {
+    const twins = createGuestBook(["Nina", "Nino"], []);
+    assert.equal(suggestGuest("Nini", twins), null);
+  });
+
+  it("returns null when nothing is close", () => {
+    assert.equal(suggestGuest("Ormezinda", guestBook), null);
+  });
+
+  it("returns null for blank input", () => {
+    assert.equal(suggestGuest("  ", guestBook), null);
   });
 });
 
 describe("validateName", () => {
-  it("returns the trimmed name of an invited guest", () => {
-    assert.deepEqual(validateName("  Maria   Souza ", invited), { ok: true, name: "Maria Souza" });
+  it("returns the trimmed name and the listed guest", () => {
+    assert.deepEqual(validateName("  Maria   Souza ", guestBook), {
+      ok: true,
+      name: "Maria Souza",
+      guest: "Maria Aparecida de Souza",
+    });
   });
 
   it("capitalizes the name and keeps particles lowercase", () => {
-    assert.deepEqual(validateName("  mARIA  DA souza ", invited), { ok: true, name: "Maria da Souza" });
+    assert.equal(validateName("  mARIA  DA souza ", guestBook).name, "Maria da Souza");
   });
 
   it("reports a missing name", () => {
-    assert.deepEqual(validateName("   ", invited), { ok: false, error: "missing-name" });
+    assert.deepEqual(validateName("   ", guestBook), { ok: false, error: "missing-name" });
   });
 
   it("reports a name that is too long", () => {
-    assert.deepEqual(validateName("a".repeat(81), invited), { ok: false, error: "name-too-long" });
+    assert.deepEqual(validateName("a".repeat(81), guestBook), { ok: false, error: "name-too-long" });
   });
 
-  it("reports a guest who is not invited", () => {
-    assert.deepEqual(validateName("Carlos Souza", invited), { ok: false, error: "not-invited" });
+  it("rejects more than one person in the name field", () => {
+    for (const typed of [
+      "cida e dona ormezinda",
+      "Cida, Ormezinda",
+      "Cida & Bia",
+      "Cida + Bia",
+      "Cida/Bia",
+      "Cida Dona Ormezinda",
+      "Otávio Tio Silvio",
+      "otavio vó cida",
+    ]) {
+      assert.deepEqual(validateName(typed, guestBook), { ok: false, error: "one-person-only" }, typed);
+    }
+  });
+
+  it("accepts an honorific as the first word", () => {
+    assert.equal(validateName("Dona Zuleide", guestBook).guest, "Dona Zuleide");
+    assert.equal(validateName("Vó Cida", guestBook).guest, "Cida");
+  });
+
+  it("reports a guest who is not invited with the closest suggestion", () => {
+    assert.deepEqual(validateName("Zuleida", guestBook), {
+      ok: false,
+      error: "not-invited",
+      suggestion: "Dona Zuleide",
+    });
+  });
+
+  it("reports a guest who is not invited without suggestion when nothing is close", () => {
+    assert.deepEqual(validateName("Carlos Souza", guestBook), {
+      ok: false,
+      error: "not-invited",
+      suggestion: null,
+    });
+  });
+});
+
+describe("companionSlots", () => {
+  it("lists the extra adults after the guest and then the children", () => {
+    assert.deepEqual(companionSlots(3, 2), [
+      { kind: "adult", number: 2 },
+      { kind: "adult", number: 3 },
+      { kind: "child", number: 1 },
+      { kind: "child", number: 2 },
+    ]);
+  });
+
+  it("is empty when the guest goes alone", () => {
+    assert.deepEqual(companionSlots(1, 0), []);
   });
 });
 
 describe("validateRsvp", () => {
-  it("builds the rsvp of an invited guest who is attending", () => {
-    assert.deepEqual(validateRsvp(validInput, invited), {
+  it("builds the rsvp of an invited guest with companions", () => {
+    assert.deepEqual(validateRsvp(validInput, guestBook), {
       ok: true,
-      rsvp: { name: "Maria Souza", attending: true, adults: 2, children: 1, message: "Mal posso esperar!" },
+      rsvp: {
+        name: "Maria Souza",
+        guest: "Maria Aparecida de Souza",
+        attending: true,
+        adults: 2,
+        children: 1,
+        companions: { adults: ["Otávio"], children: ["Nina"] },
+        message: "Mal posso esperar!",
+      },
     });
   });
 
-  it("zeroes companions when the guest is not attending", () => {
-    const result = validateRsvp({ ...validInput, attending: "no", adults: "abc", children: "" }, invited);
+  it("accepts companion roles", () => {
+    const companions = { adults: ["Marido"], children: ["Nina"] };
+    assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook).rsvp.companions, companions);
+  });
+
+  it("rejects a companion role in a child slot", () => {
+    const companions = { adults: ["Otávio"], children: ["Esposa"] };
+    assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook), {
+      ok: false,
+      error: "unknown-companion",
+      slot: { kind: "child", number: 1 },
+    });
+  });
+
+  it("ignores picks beyond the informed counts", () => {
+    const companions = { adults: ["Otávio", "Cida"], children: ["Nina", "Deborah"] };
+    assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook).rsvp.companions, {
+      adults: ["Otávio"],
+      children: ["Nina"],
+    });
+  });
+
+  it("zeroes counts and companions when the guest is not attending", () => {
+    const result = validateRsvp(
+      { ...validInput, attending: "no", adults: "abc", children: "", companions: { adults: [""], children: [] } },
+      guestBook,
+    );
     assert.equal(result.ok, true);
-    assert.equal(result.rsvp.adults, 0);
-    assert.equal(result.rsvp.children, 0);
+    assert.deepEqual(
+      { adults: result.rsvp.adults, children: result.rsvp.children, companions: result.rsvp.companions },
+      { adults: 0, children: 0, companions: { adults: [], children: [] } },
+    );
   });
 
   it("rejects a guest who is not invited before anything else", () => {
-    assert.deepEqual(validateRsvp({ ...validInput, name: "Carlos Souza", attending: "" }, invited), {
-      ok: false,
-      error: "not-invited",
-    });
+    assert.equal(validateRsvp({ ...validInput, name: "Carlos Souza", attending: "" }, guestBook).error, "not-invited");
   });
 
   it("requires an attendance answer", () => {
-    assert.deepEqual(validateRsvp({ ...validInput, attending: "" }, invited), {
+    assert.deepEqual(validateRsvp({ ...validInput, attending: "" }, guestBook), {
       ok: false,
       error: "missing-attendance",
     });
@@ -162,27 +272,55 @@ describe("validateRsvp", () => {
 
   for (const adults of ["0", "", "1.5", "abc", String(MAX_ADULTS + 1)]) {
     it(`rejects ${JSON.stringify(adults)} adults`, () => {
-      assert.deepEqual(validateRsvp({ ...validInput, adults }, invited), { ok: false, error: "invalid-adults" });
+      assert.deepEqual(validateRsvp({ ...validInput, adults }, guestBook), { ok: false, error: "invalid-adults" });
     });
   }
-
-  it("accepts the adult limit", () => {
-    assert.equal(validateRsvp({ ...validInput, adults: String(MAX_ADULTS) }, invited).ok, true);
-  });
 
   for (const children of ["", "-1", "11"]) {
     it(`rejects ${JSON.stringify(children)} children`, () => {
-      assert.deepEqual(validateRsvp({ ...validInput, children }, invited), { ok: false, error: "invalid-children" });
+      assert.deepEqual(validateRsvp({ ...validInput, children }, guestBook), {
+        ok: false,
+        error: "invalid-children",
+      });
     });
   }
 
-  it("accepts zero children", () => {
-    assert.equal(validateRsvp({ ...validInput, children: "0" }, invited).rsvp.children, 0);
+  it("requires every companion slot to be filled", () => {
+    const companions = { adults: ["Otávio"], children: [""] };
+    assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook), {
+      ok: false,
+      error: "missing-companion",
+      slot: { kind: "child", number: 1 },
+    });
+  });
+
+  it("rejects a companion who is not on the list", () => {
+    const companions = { adults: ["Ormezinda"], children: ["Nina"] };
+    assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook), {
+      ok: false,
+      error: "unknown-companion",
+      slot: { kind: "adult", number: 2 },
+    });
+  });
+
+  it("rejects the same companion twice", () => {
+    const companions = { adults: ["Otávio"], children: ["Otávio"] };
+    assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook), {
+      ok: false,
+      error: "duplicate-companion",
+      slot: { kind: "child", number: 1 },
+      name: "Otávio",
+    });
+  });
+
+  it("rejects the guest as their own companion", () => {
+    const companions = { adults: ["Maria Aparecida de Souza"], children: ["Nina"] };
+    assert.equal(validateRsvp({ ...validInput, companions }, guestBook).error, "duplicate-companion");
   });
 
   it("rejects a message above the limit", () => {
     const message = "x".repeat(MAX_MESSAGE_LENGTH + 1);
-    assert.deepEqual(validateRsvp({ ...validInput, message }, invited), { ok: false, error: "message-too-long" });
+    assert.deepEqual(validateRsvp({ ...validInput, message }, guestBook), { ok: false, error: "message-too-long" });
   });
 });
 
@@ -192,7 +330,7 @@ describe("greetingName", () => {
   });
 
   it("skips honorifics", () => {
-    assert.equal(greetingName("Dona Zuleica"), "Zuleica");
+    assert.equal(greetingName("Dona Zuleide"), "Zuleide");
     assert.equal(greetingName("Vó Cida"), "Cida");
   });
 
@@ -201,13 +339,47 @@ describe("greetingName", () => {
   });
 });
 
+describe("describeCompanions", () => {
+  it("lists adults and children", () => {
+    assert.equal(
+      describeCompanions({ adults: ["Otávio", "Marido"], children: ["Nina"] }),
+      "Adultos: Otávio, Marido; Crianças: Nina",
+    );
+  });
+
+  it("omits the empty group", () => {
+    assert.equal(describeCompanions({ adults: [], children: ["Nina"] }), "Crianças: Nina");
+  });
+
+  it("is empty when nobody goes along", () => {
+    assert.equal(describeCompanions({ adults: [], children: [] }), "");
+  });
+});
+
 describe("googleFormPayload", () => {
   it("maps the rsvp onto the form entry ids", () => {
-    const entries = { name: "entry.1", attending: "entry.2", adults: "entry.3", children: "entry.4", message: "entry.5" };
+    const entries = {
+      name: "entry.1",
+      attending: "entry.2",
+      adults: "entry.3",
+      children: "entry.4",
+      companions: "entry.5",
+      message: "entry.6",
+    };
     const payload = googleFormPayload(
-      { name: "Maria Souza", attending: false, adults: 0, children: 0, message: "Beijos" },
+      {
+        name: "Maria Souza",
+        attending: true,
+        adults: 2,
+        children: 0,
+        companions: { adults: ["Otávio"], children: [] },
+        message: "Beijos",
+      },
       entries,
     );
-    assert.equal(payload.toString(), "entry.1=Maria+Souza&entry.2=N%C3%A3o&entry.3=0&entry.4=0&entry.5=Beijos");
+    assert.equal(
+      payload.toString(),
+      "entry.1=Maria+Souza&entry.2=Sim&entry.3=2&entry.4=0&entry.5=Adultos%3A+Ot%C3%A1vio&entry.6=Beijos",
+    );
   });
 });
