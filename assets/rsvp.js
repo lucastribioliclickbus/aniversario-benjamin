@@ -25,6 +25,8 @@ const nameTokens = (rawName) =>
     .filter((token) => token && !NAME_PARTICLES.has(token) && !HONORIFICS.has(token))
     .map(soundAlike);
 
+const nameKey = (rawName) => nameTokens(rawName).join(" ");
+
 const keysFromTokens = ([first, ...rest]) =>
   first ? [[first, ...rest].join(" "), ...rest.map((token) => `${first} ${token}`)] : [];
 
@@ -86,7 +88,7 @@ const parseCount = (raw, min, max) => {
 
 export const validateName = (rawName, guestBook) => {
   const name = toDisplayName(rawName);
-  if (!name) {
+  if (!nameKey(name)) {
     return failure("missing-name");
   }
   if (name.length > MAX_NAME_LENGTH) {
