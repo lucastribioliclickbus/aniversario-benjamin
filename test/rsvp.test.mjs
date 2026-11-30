@@ -122,6 +122,11 @@ describe("suggestGuest", () => {
     assert.equal(suggestGuest("Nxxa", guestBook), null);
   });
 
+  it("returns null when two guests are equally close", () => {
+    const twins = createGuestBook(["Nina", "Nino"], []);
+    assert.equal(suggestGuest("Nini", twins), null);
+  });
+
   it("returns null when nothing is close", () => {
     assert.equal(suggestGuest("Ormezinda", guestBook), null);
   });
@@ -153,9 +158,23 @@ describe("validateName", () => {
   });
 
   it("rejects more than one person in the name field", () => {
-    for (const typed of ["cida e dona ormezinda", "Cida, Ormezinda", "Cida & Bia", "Cida + Bia", "Cida/Bia"]) {
+    for (const typed of [
+      "cida e dona ormezinda",
+      "Cida, Ormezinda",
+      "Cida & Bia",
+      "Cida + Bia",
+      "Cida/Bia",
+      "Cida Dona Ormezinda",
+      "Otávio Tio Silvio",
+      "otavio vó cida",
+    ]) {
       assert.deepEqual(validateName(typed, guestBook), { ok: false, error: "one-person-only" }, typed);
     }
+  });
+
+  it("accepts an honorific as the first word", () => {
+    assert.equal(validateName("Dona Zuleide", guestBook).guest, "Dona Zuleide");
+    assert.equal(validateName("Vó Cida", guestBook).guest, "Cida");
   });
 
   it("reports a guest who is not invited with the closest suggestion", () => {
@@ -209,6 +228,15 @@ describe("validateRsvp", () => {
   it("accepts companion roles", () => {
     const companions = { adults: ["Marido"], children: ["Nina"] };
     assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook).rsvp.companions, companions);
+  });
+
+  it("rejects a companion role in a child slot", () => {
+    const companions = { adults: ["Otávio"], children: ["Esposa"] };
+    assert.deepEqual(validateRsvp({ ...validInput, companions }, guestBook), {
+      ok: false,
+      error: "unknown-companion",
+      slot: { kind: "child", number: 1 },
+    });
   });
 
   it("ignores picks beyond the informed counts", () => {
