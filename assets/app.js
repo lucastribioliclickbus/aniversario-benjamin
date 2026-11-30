@@ -26,8 +26,12 @@ const ERROR_MESSAGES = Object.freeze({
   "missing-attendance": () => "Conta pra gente: você vai?",
   "invalid-adults": () => `Informe de 1 a ${MAX_ADULTS} adultos, contando você.`,
   "invalid-children": () => `Informe de 0 a ${MAX_CHILDREN} crianças.`,
-  "missing-companion": ({ slot }) => `Escolha quem vai como ${slotLabel(slot)}.`,
+  "missing-companion": ({ slot }) =>
+    slot.kind === "child" ? `Escreva o nome da ${slotLabel(slot)}.` : `Escolha quem vai como ${slotLabel(slot)}.`,
   "unknown-companion": ({ slot }) => `Escolha na lista quem vai como ${slotLabel(slot)}.`,
+  "companion-too-long": ({ slot }) => `O nome da ${slotLabel(slot)} ficou comprido demais.`,
+  "one-child-per-slot": ({ slot }) =>
+    `Escreva só uma criança em ${slotLabel(slot)}. Se forem mais, aumente o número de crianças.`,
   "duplicate-companion": ({ slot, name }) =>
     `${name} já está na confirmação. Escolha outra pessoa como ${slotLabel(slot)}.`,
   "message-too-long": () => `O recado pode ter até ${MAX_MESSAGE_LENGTH} caracteres.`,
@@ -46,6 +50,7 @@ const detailsStep = form.querySelector("[data-step='details']");
 const companionsFields = form.querySelector("[data-companions]");
 const slotsFieldset = form.querySelector("[data-companion-slots]");
 const slotList = form.querySelector("[data-slot-list]");
+const guestSuggestions = form.querySelector("[data-guest-suggestions]");
 const greeting = form.querySelector("[data-greeting]");
 const errorBox = form.querySelector("[data-error]");
 const sendButton = detailsStep.querySelector("button[type='submit']");
@@ -56,13 +61,13 @@ adultsInput.max = String(MAX_ADULTS);
 childrenInput.max = String(MAX_CHILDREN);
 form.elements.namedItem("message").maxLength = MAX_MESSAGE_LENGTH;
 
-const slotSelect = (slot) => slotList.querySelector(`select[name='${slotKey(slot)}']`);
+const slotField = (slot) => slotList.querySelector(`[name='${slotKey(slot)}']`);
 
 const showError = (result) => {
   errorBox.textContent = ERROR_MESSAGES[result.error](result);
   errorBox.hidden = false;
   if (result.slot) {
-    slotSelect(result.slot)?.focus();
+    slotField(result.slot)?.focus();
   }
 };
 
@@ -92,27 +97,46 @@ const buildOptionGroup = (label, names) => {
   return group;
 };
 
-const buildSlotField = (slot, selected) => {
+guestSuggestions.replaceChildren(...guestBook.names.map((name) => buildOption(name)));
+
+const buildAdultSelect = () => {
+  const select = document.createElement("select");
+  const guests = guestBook.names.filter((name) => name !== form.dataset.guest);
+  select.append(
+    buildOption("", "Escolha…"),
+    buildOptionGroup("Acompanhante", guestBook.roles),
+    buildOptionGroup("Convidados", guests),
+  );
+  return select;
+};
+
+const buildChildInput = () => {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = MAX_NAME_LENGTH;
+  input.autocomplete = "off";
+  input.setAttribute("list", guestSuggestions.id);
+  input.placeholder = "Nome da criança";
+  return input;
+};
+
+const buildSlotField = (slot, value) => {
   const id = `companion-${slotKey(slot)}`;
   const label = document.createElement("label");
   label.htmlFor = id;
   label.textContent = slotLabel(slot);
-  const select = document.createElement("select");
-  select.id = id;
-  select.name = slotKey(slot);
-  select.dataset.kind = slot.kind;
-  const guests = guestBook.names.filter((name) => name !== form.dataset.guest);
-  select.append(
-    buildOption("", "Escolha…"),
-    ...(slot.kind === "adult" ? [buildOptionGroup("Acompanhante", guestBook.roles)] : []),
-    buildOptionGroup("Convidados", guests),
-  );
-  select.value = selected ?? "";
+  const control = slot.kind === "adult" ? buildAdultSelect() : buildChildInput();
+  control.id = id;
+  control.name = slotKey(slot);
+  control.dataset.kind = slot.kind;
+  control.value = value ?? "";
   const field = document.createElement("div");
   field.className = "field";
-  field.append(label, select);
+  field.append(label, control);
   return field;
 };
+
+const slotFields = () => [...slotList.querySelectorAll("select, input")];
 
 const slotSelects = () => [...slotList.querySelectorAll("select")];
 
@@ -132,13 +156,13 @@ const renderSlots = () => {
     return;
   }
   const slots = companionSlots(countFrom(adultsInput, 1, MAX_ADULTS), countFrom(childrenInput, 0, MAX_CHILDREN));
-  const picks = new Map(slotSelects().map((select) => [select.name, select.value]));
+  const picks = new Map(slotFields().map((field) => [field.name, field.value]));
   slotList.replaceChildren(...slots.map((slot) => buildSlotField(slot, picks.get(slotKey(slot)))));
   slotsFieldset.hidden = slots.length === 0;
   refreshAvailability();
 };
 
-const picksOf = (kind) => slotSelects().filter((select) => select.dataset.kind === kind).map((select) => select.value);
+const picksOf = (kind) => slotFields().filter((field) => field.dataset.kind === kind).map((field) => field.value);
 
 const readForm = () => {
   const data = new FormData(form);
