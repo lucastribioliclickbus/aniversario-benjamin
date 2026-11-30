@@ -139,9 +139,11 @@ const refreshAvailability = () => {
 };
 
 const renderSlots = () => {
-  const slots = isAttending()
-    ? companionSlots(countFrom(adultsInput, 1, MAX_ADULTS), countFrom(childrenInput, 0, MAX_CHILDREN))
-    : [];
+  if (!isAttending()) {
+    slotsFieldset.hidden = true;
+    return;
+  }
+  const slots = companionSlots(countFrom(adultsInput, 1, MAX_ADULTS), countFrom(childrenInput, 0, MAX_CHILDREN));
   const picks = new Map(slotSelects().map((select) => [select.name, select.value]));
   slotList.replaceChildren(...slots.map((slot) => buildSlotField(slot, picks.get(slotKey(slot)))));
   slotsFieldset.hidden = slots.length === 0;
