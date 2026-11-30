@@ -130,6 +130,12 @@ describe("validateName", () => {
     assert.deepEqual(validateName("   ", guestBook), { ok: false, error: "missing-name" });
   });
 
+  it("reports a name without letters or made only of honorifics as missing", () => {
+    for (const typed of ["!!!", "123", ".", "Dona", "Tia Vó"]) {
+      assert.deepEqual(validateName(typed, guestBook), { ok: false, error: "missing-name" }, typed);
+    }
+  });
+
   it("reports a name that is too long", () => {
     assert.deepEqual(validateName("a".repeat(81), guestBook), { ok: false, error: "name-too-long" });
   });
