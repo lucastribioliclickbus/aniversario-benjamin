@@ -209,6 +209,11 @@
               </div>
             </div>
 
+            <fieldset class="field companion-slots" data-companion-slots hidden>
+              <legend>Quem vai com você?</legend>
+              <div class="slot-list" data-slot-list></div>
+            </fieldset>
+
             <div class="field">
               <label for="message">Recado para o Benjamin <span class="muted">(opcional)</span></label>
               <textarea id="message" name="message" rows="3"></textarea>
@@ -218,6 +223,11 @@
           </div>
 
           <p class="error" data-error role="alert" hidden></p>
+
+          <div class="suggestion" data-suggestion hidden>
+            <p>Você quis dizer <strong data-suggestion-name></strong>?</p>
+            <button class="button-secondary" type="button" data-action="use-suggestion">Sim, sou eu</button>
+          </div>
         </form>
 
         <div id="rsvp-done" class="done" tabindex="-1" hidden>
