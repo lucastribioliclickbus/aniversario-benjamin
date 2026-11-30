@@ -72,15 +72,16 @@ export const suggestGuest = (rawName, guestBook) => {
     return null;
   }
   const typedVariants = [tokens.join(" "), tokens[0]];
-  const ranked = guestBook.names
+  const candidates = guestBook.names
     .map((name) => {
       const guestKey = nameTokens(name).join(" ");
       const distance = Math.min(...typedVariants.map((typed) => editDistance(typed, guestKey)));
       return { name, distance, allowed: allowedDistance(guestKey) };
     })
-    .filter(({ distance, allowed }) => distance > 0 && distance <= allowed)
-    .sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name, "pt-BR"));
-  return ranked.length ? ranked[0].name : null;
+    .filter(({ distance, allowed }) => distance > 0 && distance <= allowed);
+  const shortest = Math.min(...candidates.map(({ distance }) => distance));
+  const closest = candidates.filter(({ distance }) => distance === shortest);
+  return closest.length === 1 ? closest[0].name : null;
 };
 
 const capitalize = (word) =>
@@ -91,6 +92,13 @@ const capitalize = (word) =>
 const toDisplayName = (rawName) => rawName.trim().split(/\s+/).map(capitalize).join(" ");
 
 const isHonorific = (word) => HONORIFICS.has(stripAccents(word).toLowerCase());
+
+const hasHonorificAfterFirstWord = (name) =>
+  name
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean)
+    .slice(1)
+    .some(isHonorific);
 
 export const greetingName = (displayName) =>
   displayName.split(" ").find((word) => !isHonorific(word)) ?? displayName;
@@ -111,7 +119,7 @@ export const validateName = (rawName, guestBook) => {
   if (name.length > MAX_NAME_LENGTH) {
     return failure("name-too-long");
   }
-  if (MULTIPLE_PEOPLE.test(name)) {
+  if (MULTIPLE_PEOPLE.test(name) || hasHonorificAfterFirstWord(name)) {
     return failure("one-person-only");
   }
   const guest = findGuest(name, guestBook);
@@ -131,14 +139,16 @@ const pickedFor = (picked, slot) =>
   (slot.kind === "adult" ? picked.adults[slot.number - 2] : picked.children[slot.number - 1]) ?? "";
 
 const validateCompanions = (picked, slots, guest, guestBook) => {
-  const listed = new Set([...guestBook.names, ...guestBook.roles]);
+  const guests = new Set(guestBook.names);
+  const roles = new Set(guestBook.roles);
+  const isListedFor = (slot, name) => guests.has(name) || (slot.kind === "adult" && roles.has(name));
   const chosen = new Set([guest]);
   for (const slot of slots) {
     const name = pickedFor(picked, slot);
     if (!name) {
       return failure("missing-companion", { slot });
     }
-    if (!listed.has(name)) {
+    if (!isListedFor(slot, name)) {
       return failure("unknown-companion", { slot });
     }
     if (chosen.has(name)) {
