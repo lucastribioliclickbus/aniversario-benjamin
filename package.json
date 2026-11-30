@@ -1,0 +1,10 @@
+{
+  "name": "aniversario-benjamin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "guests": "node scripts/hash-guests.mjs convidados.txt",
+    "serve": "python3 -m http.server 8000"
+  }
+}
