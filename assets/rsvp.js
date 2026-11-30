@@ -33,56 +33,29 @@ const uniqueSorted = (names) =>
     [...new Set(names.map((name) => name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
   );
 
-export const createGuestBook = (guestNames, companionRoles = []) => {
+const indexByKey = (names) =>
+  new Map(names.flatMap((name) => keysFromTokens(nameTokens(name)).map((key) => [key, name])));
+
+export const createGuestBook = (guestNames, companionRoles = [], blockedNames = []) => {
   const names = uniqueSorted(guestNames);
   const roles = uniqueSorted(companionRoles);
-  const byKey = new Map(names.flatMap((name) => keysFromTokens(nameTokens(name)).map((key) => [key, name])));
-  return Object.freeze({ names, roles, byKey });
+  const byKey = indexByKey(names);
+  const blockedByKey = indexByKey(uniqueSorted(blockedNames));
+  return Object.freeze({ names, roles, byKey, blockedByKey });
 };
 
-export const findGuest = (rawName, guestBook) => {
+const lookUp = (rawName, byKey) => {
   const tokens = nameTokens(rawName);
   if (!tokens.length) {
     return null;
   }
-  const key = [...keysFromTokens(tokens), tokens[0]].find((candidate) => guestBook.byKey.has(candidate));
-  return key ? guestBook.byKey.get(key) : null;
+  const key = [...keysFromTokens(tokens), tokens[0]].find((candidate) => byKey.has(candidate));
+  return key ? byKey.get(key) : null;
 };
 
-const editDistance = (source, target) => {
-  const previous = Array.from({ length: target.length + 1 }, (_, index) => index);
-  for (let row = 1; row <= source.length; row += 1) {
-    let diagonal = previous[0];
-    previous[0] = row;
-    for (let column = 1; column <= target.length; column += 1) {
-      const above = previous[column];
-      const cost = source[row - 1] === target[column - 1] ? 0 : 1;
-      previous[column] = Math.min(above + 1, previous[column - 1] + 1, diagonal + cost);
-      diagonal = above;
-    }
-  }
-  return previous[target.length];
-};
+export const findGuest = (rawName, guestBook) => lookUp(rawName, guestBook.byKey);
 
-const allowedDistance = (guestKey) => (guestKey.length <= 4 ? 1 : 2);
-
-export const suggestGuest = (rawName, guestBook) => {
-  const tokens = nameTokens(rawName);
-  if (!tokens.length) {
-    return null;
-  }
-  const typedVariants = [tokens.join(" "), tokens[0]];
-  const candidates = guestBook.names
-    .map((name) => {
-      const guestKey = nameTokens(name).join(" ");
-      const distance = Math.min(...typedVariants.map((typed) => editDistance(typed, guestKey)));
-      return { name, distance, allowed: allowedDistance(guestKey) };
-    })
-    .filter(({ distance, allowed }) => distance > 0 && distance <= allowed);
-  const shortest = Math.min(...candidates.map(({ distance }) => distance));
-  const closest = candidates.filter(({ distance }) => distance === shortest);
-  return closest.length === 1 ? closest[0].name : null;
-};
+const isBlocked = (rawName, guestBook) => lookUp(rawName, guestBook.blockedByKey) !== null;
 
 const capitalize = (word) =>
   NAME_PARTICLES.has(word.toLocaleLowerCase("pt-BR"))
@@ -122,11 +95,10 @@ export const validateName = (rawName, guestBook) => {
   if (MULTIPLE_PEOPLE.test(name) || hasHonorificAfterFirstWord(name)) {
     return failure("one-person-only");
   }
-  const guest = findGuest(name, guestBook);
-  if (!guest) {
-    return failure("not-invited", { suggestion: suggestGuest(name, guestBook) });
+  if (isBlocked(name, guestBook)) {
+    return failure("not-invited");
   }
-  return Object.freeze({ ok: true, name, guest });
+  return Object.freeze({ ok: true, name, guest: findGuest(name, guestBook) });
 };
 
 export const companionSlots = (adults, children) =>

@@ -1,4 +1,4 @@
-import { COMPANION_ROLES, GUESTS } from "./guest-list.js";
+import { BLOCKED_NAMES, COMPANION_ROLES, GUESTS } from "./guest-list.js";
 import { PARTY } from "./party.js";
 import {
   MAX_ADULTS,
@@ -13,7 +13,7 @@ import {
   validateRsvp,
 } from "./rsvp.js";
 
-const guestBook = createGuestBook(GUESTS, COMPANION_ROLES);
+const guestBook = createGuestBook(GUESTS, COMPANION_ROLES, BLOCKED_NAMES);
 
 const slotLabel = (slot) => (slot.kind === "adult" ? `Adulto ${slot.number}` : `Criança ${slot.number}`);
 const slotKey = (slot) => `${slot.kind}-${slot.number}`;
@@ -22,7 +22,7 @@ const ERROR_MESSAGES = Object.freeze({
   "missing-name": () => "Digite seu nome.",
   "name-too-long": () => "Esse nome ficou comprido demais.",
   "one-person-only": () => "Digite só o seu nome. Quem vai junto você escolhe no próximo passo.",
-  "not-invited": () => "Esse nome não está na lista de convidados. Confira se digitou certinho.",
+  "not-invited": () => "Esse nome não está na lista de convidados.",
   "missing-attendance": () => "Conta pra gente: você vai?",
   "invalid-adults": () => `Informe de 1 a ${MAX_ADULTS} adultos, contando você.`,
   "invalid-children": () => `Informe de 0 a ${MAX_CHILDREN} crianças.`,
@@ -48,8 +48,6 @@ const slotsFieldset = form.querySelector("[data-companion-slots]");
 const slotList = form.querySelector("[data-slot-list]");
 const greeting = form.querySelector("[data-greeting]");
 const errorBox = form.querySelector("[data-error]");
-const suggestionBox = form.querySelector("[data-suggestion]");
-const suggestionName = form.querySelector("[data-suggestion-name]");
 const sendButton = detailsStep.querySelector("button[type='submit']");
 const doneSection = document.querySelector("#rsvp-done");
 
@@ -71,16 +69,6 @@ const showError = (result) => {
 const clearError = () => {
   errorBox.textContent = "";
   errorBox.hidden = true;
-};
-
-const showSuggestion = (name) => {
-  suggestionName.textContent = name;
-  suggestionBox.hidden = false;
-};
-
-const clearSuggestion = () => {
-  suggestionName.textContent = "";
-  suggestionBox.hidden = true;
 };
 
 const isAttending = () => form.querySelector("input[name='attending']:checked")?.value === "yes";
@@ -169,7 +157,7 @@ const openDetails = ({ name, guest }) => {
   greeting.textContent = `Oi, ${greetingName(name)}! Que bom te ver por aqui.`;
   nameInput.value = name;
   nameInput.readOnly = true;
-  form.dataset.guest = guest;
+  form.dataset.guest = guest ?? "";
   form.dataset.step = "details";
   detailsStep.hidden = false;
   renderSlots();
@@ -184,7 +172,6 @@ const resetToName = () => {
   slotList.replaceChildren();
   slotsFieldset.hidden = true;
   clearError();
-  clearSuggestion();
   nameInput.focus();
 };
 
@@ -227,15 +214,9 @@ const submitName = () => {
   const result = validateName(readForm().name, guestBook);
   if (!result.ok) {
     showError(result);
-    if (result.suggestion) {
-      showSuggestion(result.suggestion);
-    } else {
-      clearSuggestion();
-    }
     return;
   }
   clearError();
-  clearSuggestion();
   openDetails(result);
 };
 
@@ -288,8 +269,3 @@ form.addEventListener("change", (event) => {
 });
 
 form.querySelector("[data-action='change-name']").addEventListener("click", resetToName);
-
-form.querySelector("[data-action='use-suggestion']").addEventListener("click", () => {
-  nameInput.value = suggestionName.textContent;
-  submitName();
-});

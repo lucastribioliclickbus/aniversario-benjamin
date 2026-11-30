@@ -9,7 +9,6 @@ import {
   findGuest,
   googleFormPayload,
   greetingName,
-  suggestGuest,
   validateName,
   validateRsvp,
 } from "../assets/rsvp.js";
@@ -28,6 +27,7 @@ const guestBook = createGuestBook(
     "Otávio",
   ],
   ["Esposa", "Marido"],
+  ["Mãe", "Dona Ormezinda"],
 );
 
 const validInput = Object.freeze({
@@ -106,33 +106,10 @@ describe("findGuest", () => {
   it("does not treat companion roles as guests", () => {
     assert.equal(findGuest("Marido", guestBook), null);
   });
-});
 
-describe("suggestGuest", () => {
-  it("suggests the listed name one letter away", () => {
-    assert.equal(suggestGuest("Zuleida", guestBook), "Dona Zuleide");
-  });
-
-  it("compares the typed first name when a surname follows", () => {
-    assert.equal(suggestGuest("Otavia Santos", guestBook), "Otávio");
-  });
-
-  it("allows only one edit for short names", () => {
-    assert.equal(suggestGuest("Nana", guestBook), "Nina");
-    assert.equal(suggestGuest("Nxxa", guestBook), null);
-  });
-
-  it("returns null when two guests are equally close", () => {
-    const twins = createGuestBook(["Nina", "Nino"], []);
-    assert.equal(suggestGuest("Nini", twins), null);
-  });
-
-  it("returns null when nothing is close", () => {
-    assert.equal(suggestGuest("Ormezinda", guestBook), null);
-  });
-
-  it("returns null for blank input", () => {
-    assert.equal(suggestGuest("  ", guestBook), null);
+  it("does not treat blocked names as guests", () => {
+    assert.equal(findGuest("Mãe", guestBook), null);
+    assert.equal(findGuest("Dona Ormezinda", guestBook), null);
   });
 });
 
@@ -177,20 +154,28 @@ describe("validateName", () => {
     assert.equal(validateName("Vó Cida", guestBook).guest, "Cida");
   });
 
-  it("reports a guest who is not invited with the closest suggestion", () => {
-    assert.deepEqual(validateName("Zuleida", guestBook), {
-      ok: false,
-      error: "not-invited",
-      suggestion: "Dona Zuleide",
-    });
+  it("accepts a name that is not on the list without a listed guest", () => {
+    assert.deepEqual(validateName("carlos souza", guestBook), { ok: true, name: "Carlos Souza", guest: null });
   });
 
-  it("reports a guest who is not invited without suggestion when nothing is close", () => {
-    assert.deepEqual(validateName("Carlos Souza", guestBook), {
-      ok: false,
-      error: "not-invited",
-      suggestion: null,
-    });
+  it("accepts a name that is close to a listed guest as typed", () => {
+    assert.deepEqual(validateName("Zuleida", guestBook), { ok: true, name: "Zuleida", guest: null });
+  });
+
+  it("rejects the blocked names with or without honorific, accents, case and surname", () => {
+    for (const typed of ["Mãe", "mae", "MÃE Silva", "Dona Ormezinda", "ormezinda", "Vó Ormezinda", "Ormezinda Lima"]) {
+      assert.deepEqual(validateName(typed, guestBook), { ok: false, error: "not-invited" }, typed);
+    }
+  });
+
+  it("accepts names that only resemble a blocked name", () => {
+    for (const typed of ["Maeli", "Ana Mãe", "Ormezindo"]) {
+      assert.equal(validateName(typed, guestBook).ok, true, typed);
+    }
+  });
+
+  it("blocks nothing when there are no blocked names", () => {
+    assert.equal(validateName("Mãe", createGuestBook([], [])).ok, true);
   });
 });
 
@@ -259,8 +244,16 @@ describe("validateRsvp", () => {
     );
   });
 
-  it("rejects a guest who is not invited before anything else", () => {
-    assert.equal(validateRsvp({ ...validInput, name: "Carlos Souza", attending: "" }, guestBook).error, "not-invited");
+  it("builds the rsvp of a name that is not on the list", () => {
+    const result = validateRsvp({ ...validInput, name: "Carlos Souza" }, guestBook);
+    assert.equal(result.ok, true);
+    assert.equal(result.rsvp.name, "Carlos Souza");
+    assert.equal(result.rsvp.guest, null);
+    assert.deepEqual(result.rsvp.companions, { adults: ["Otávio"], children: ["Nina"] });
+  });
+
+  it("rejects a blocked name before anything else", () => {
+    assert.equal(validateRsvp({ ...validInput, name: "Dona Ormezinda", attending: "" }, guestBook).error, "not-invited");
   });
 
   it("requires an attendance answer", () => {

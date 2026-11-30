@@ -35,3 +35,5 @@ export const GUESTS = Object.freeze([
 ]);
 
 export const COMPANION_ROLES = Object.freeze(["Esposa", "Marido", "Namorada", "Namorado"]);
+
+export const BLOCKED_NAMES = Object.freeze(["Dona Ormezinda", "Mãe"]);
