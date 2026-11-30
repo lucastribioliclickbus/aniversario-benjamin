@@ -5,7 +5,7 @@ Página de confirmação de presença (RSVP) publicada no GitHub Pages. Site est
 ## Como funciona
 
 1. O convidado digita o próprio nome, só o dele. Qualquer nome avança, menos os da lista de bloqueio (hoje "Mãe" e "Dona Ormezinda"). Texto com mais de uma pessoa ("e", vírgula, `&`, `+`, `/`) é recusado.
-2. A pessoa diz se vai e quantos adultos e crianças. Para cada pessoa além dele aparece uma lista de escolha ("Adulto 2", "Criança 1"…) com os convidados; os adultos também podem ser "Esposa", "Marido", "Namorada" ou "Namorado". Ninguém pode ser escolhido duas vezes, e o envio só sai com todas as escolhas feitas.
+2. A pessoa diz se vai e quantos adultos e crianças. Para cada adulto além dele aparece uma lista de escolha ("Adulto 2", "Adulto 3"…) com os convidados e com "Esposa", "Marido", "Namorada" e "Namorado". Para cada criança aparece um campo de texto ("Criança 1"…) em que se digita qualquer nome, com os convidados como sugestão; cada campo aceita uma criança só. Ninguém pode aparecer duas vezes (nem quem está confirmando), e o envio só sai com todos os campos preenchidos.
 3. Ao enviar, a resposta é gravada no Google Forms, que é o único lugar onde as confirmações ficam.
 
 O nome digitado também é comparado com a lista de convidados, para que a pessoa não apareça como opção de acompanhante dela mesma. Essa comparação e a da lista de bloqueio aceitam sobrenome a mais e ignoram acento, maiúsculas, "Dona/Seu/Tia/Tio/Vó" e variações comuns de grafia (letra dobrada, `y`/`i`, `ph`/`f`, `th`/`t`, `h` final). Por isso "Ormezinda", "Vó Ormezinda" e "Mãe Silva" também são barrados.
